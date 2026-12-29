@@ -1,0 +1,58 @@
+{
+  "name": "@caserelay/regression",
+  "version": "1.0.0",
+  "description": "Playwright regression tests and report export for CaseRelay.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.24.0",
+    "pnpm": ">=12"
+  },
+  "repository": "github:caserelay/regression",
+  "imports": {
+    "#@@/*": "./*"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings=0",
+    "format": "eslint . --fix --fix-type layout",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:unit",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "tsx scripts/tests/unit.ts",
+    "test:e2e": "tsx scripts/tests/e2e.ts",
+    "test:e2e:dev": "pnpm test:e2e --env development",
+    "test:e2e:ft": "pnpm test:e2e --env ft",
+    "test:e2e:pre": "pnpm test:e2e --env pre",
+    "test:e2e:prod": "pnpm test:e2e --env production",
+    "test:regression": "tsx scripts/tests/regression.ts",
+    "test:regression:dev": "pnpm test:regression --env development",
+    "test:regression:ft": "pnpm test:regression --env ft",
+    "test:regression:pre": "pnpm test:regression --env pre",
+    "test:regression:prod": "pnpm test:regression --env production",
+    "ci:regression": "tsx scripts/tests/regression.ts --build-docs",
+    "ci:regression:dev": "pnpm ci:regression --env development",
+    "ci:regression:ft": "pnpm ci:regression --env ft",
+    "ci:regression:pre": "pnpm ci:regression --env pre",
+    "ci:regression:prod": "pnpm ci:regression --env production",
+    "reports:playwright": "tsx scripts/reports/playwright.ts",
+    "release": "pnpm check && changelogen --release --no-github --push"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/minimist": "^1.2.5",
+    "@types/node": "^22.20.8",
+    "changelogen": "0.6.2",
+    "config": "^5.0.1",
+    "cz-conventional-changelog": "^6.1.3",
+    "eslint": "^10.17.0",
+    "eslint-plugin-format": "^2.0.1",
+    "execa": "^10.2.1",
+    "jiti": "^2.7.0",
+    "minimist": "^1.2.8",
+    "tsx": "^4.23.16",
+    "typescript": "~5.8.3",
+    "typescript-eslint": "^8.76.0",
+    "yaml": "^2.9.1"
+  }
+}
