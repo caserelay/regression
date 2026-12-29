@@ -1,6 +1,6 @@
 {
   "name": "@caserelay/regression",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Playwright regression tests and report export for CaseRelay.",
   "type": "module",
   "private": true,
