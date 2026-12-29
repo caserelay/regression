@@ -59,6 +59,6 @@ Commit your changes to `main`, then run the following command from a clean worki
 pnpm release
 ```
 
-After `pnpm check` passes, `changelogen` bumps the version in `package.json`, updates `CHANGELOG.md`, creates a release commit and an annotated Git tag, and pushes both to the remote. This command skips npm publication and GitHub Releases. It does not run the Playwright regression suite or export reports to Hub.
+`changelogen` bumps the version in `package.json`, updates `CHANGELOG.md`, creates a release commit and an annotated Git tag, and pushes both to the remote. This command skips npm publication and GitHub Releases. It does not run the Playwright regression suite or export reports to Hub.
 
 [MIT](LICENSE)

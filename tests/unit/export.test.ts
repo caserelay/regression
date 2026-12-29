@@ -65,6 +65,7 @@ test('跨仓库导出先检查关联用例，保留失败附件并按完整路�
   await assert.rejects(exportReport(runner), /CASE-0031/)
   assert.equal(existsSync(join(hub, 'docs/public')), false)
   writeFileSync(join(cases, 'CASE-0031.md'), '---\ntitle: 测试删除\n---\n')
+  t.mock.method(console, 'log', () => undefined)
   await exportReport(runner)
   await exportReport(runner)
   const folderMD = join(

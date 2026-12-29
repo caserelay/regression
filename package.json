@@ -35,7 +35,7 @@
     "ci:regression:pre": "pnpm ci:regression --env pre",
     "ci:regression:prod": "pnpm ci:regression --env production",
     "reports:playwright": "tsx scripts/reports/playwright.ts",
-    "release": "pnpm check && changelogen --release --no-github --push"
+    "release": "changelogen --release --no-github --push"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

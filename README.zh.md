@@ -59,6 +59,6 @@ pnpm test:regression:dev
 pnpm release
 ```
 
-`pnpm check` 通过后，`changelogen` 更新 `package.json` 中的版本号和 `CHANGELOG.md`，创建发布提交和带注释的 Git 标签，再将两者推送到远程仓库。该命令不会发布到 npm，也不会创建 GitHub Release。发布版本不会运行 Playwright 回归测试，也不会向 Hub 导出报告。
+`changelogen` 更新 `package.json` 中的版本号和 `CHANGELOG.md`，创建发布提交和带注释的 Git 标签，再将两者推送到远程仓库。该命令不会发布到 npm，也不会创建 GitHub Release。发布版本不会运行 Playwright 回归测试，也不会向 Hub 导出报告。
 
 [MIT](LICENSE)
