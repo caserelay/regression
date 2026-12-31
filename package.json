@@ -29,7 +29,7 @@
     "test:regression:ft": "pnpm test:regression --env ft",
     "test:regression:pre": "pnpm test:regression --env pre",
     "test:regression:prod": "pnpm test:regression --env production",
-    "ci:regression": "tsx scripts/tests/regression.ts --build-docs",
+    "ci:regression": "tsx scripts/tests/regression.ts",
     "ci:regression:dev": "pnpm ci:regression --env development",
     "ci:regression:ft": "pnpm ci:regression --env ft",
     "ci:regression:pre": "pnpm ci:regression --env pre",

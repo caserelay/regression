@@ -7,7 +7,8 @@ import { projectRoot } from '#@@/config/project.ts'
 const directory = join(projectRoot, 'config', 'env')
 if (!existsSync(join(directory, 'default.json')))
   throw new Error(
-    '找不到项目配置，请将 CASERELAY_PROJECT 指向项目根目录：' + projectRoot,
+    '找不到 config/env/default.json，请将 CASERELAY_PROJECT 指向团队数据仓库根目录。当前路径：' +
+      projectRoot,
   )
 process.env.NODE_CONFIG_DIR = directory
 const config: typeof import('config') = createRequire(import.meta.url)('config')

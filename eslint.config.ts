@@ -4,7 +4,12 @@ import format from 'eslint-plugin-format'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig(
-  globalIgnores(['playwright-report/', 'test-results/', 'pnpm-lock.yaml']),
+  globalIgnores([
+    'playwright-report/',
+    'report-archive/',
+    'test-results/',
+    'pnpm-lock.yaml',
+  ]),
   { plugins: { format } },
   {
     files: ['**/*.{ts,tsx,cts,mts}'],

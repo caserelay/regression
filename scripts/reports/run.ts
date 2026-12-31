@@ -10,3 +10,8 @@ export interface PlaywrightRun {
   skipped: number
   errors: number
 }
+
+export function reportId(startedAt: string, site: string, environment: string) {
+  const suffix = (site + '-' + environment).replaceAll(' ', '-').toLowerCase()
+  return startedAt.replaceAll(':', '-') + '-' + suffix
+}

@@ -41,7 +41,17 @@ function fixture(t: TestContext) {
   return { project, run, save }
 }
 
-test('只注册稳定回归用例，读取独立项目中的环境与本地覆盖配置', (t) => {
+test('未设置 CASERELAY_PROJECT 时默认读取相邻的 data 仓库', async (t) => {
+  const previous = process.env.CASERELAY_PROJECT
+  delete process.env.CASERELAY_PROJECT
+  t.after(() => {
+    if (previous !== undefined) process.env.CASERELAY_PROJECT = previous
+  })
+  const { projectRoot, runnerRoot } = await import('#@@/config/project.ts')
+  assert.equal(projectRoot, join(runnerRoot, '../data'))
+})
+
+test('只注册稳定回归用例，读取团队数据仓库中的环境与本地覆盖配置', (t) => {
   const { run } = fixture(t)
   const result = run('--env', 'ft')
   assert.equal(result.status, 0, result.stderr)

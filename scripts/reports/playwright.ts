@@ -15,7 +15,7 @@ import { projectRoot, runnerRoot } from '#@@/config/project.ts'
 import type { JSONReport } from '@playwright/test/reporter'
 import minimist from 'minimist'
 import { validName, validateEnvironment } from '#@@/config/test-target.ts'
-import type { PlaywrightRun } from '#@@/scripts/reports/run.ts'
+import { reportId, type PlaywrightRun } from '#@@/scripts/reports/run.ts'
 
 const usage = '用法：pnpm reports:playwright'
 
@@ -35,6 +35,24 @@ async function run() {
   await exportReport(runnerRoot)
 }
 
+function reportBaseUrl() {
+  const base = process.env.CASERELAY_REPORT_BASE_URL?.trim()
+  if (!base) return
+  const url = URL.parse(base)
+  if (
+    !url ||
+    !/^https?:\/\/[^/?#]/i.test(base) ||
+    /[\s\\?#]/.test(base) ||
+    url.username ||
+    url.password
+  )
+    throw new Error(
+      'CASERELAY_REPORT_BASE_URL 必须是 HTTP(S) 目录地址，不能包含凭据、查询参数或片段。',
+    )
+  if (!url.pathname.endsWith('/')) url.pathname += '/'
+  return url
+}
+
 export async function exportReport(root: string) {
   const htmlReport = join(root, 'playwright-report')
   const summary = join(root, 'test-results/playwright-summary.json')
@@ -44,7 +62,7 @@ export async function exportReport(root: string) {
   }
 
   const report: JSONReport = JSON.parse(await readFile(summary, 'utf8'))
-  const { site, environment } = report.config.metadata
+  const { site, environment, platform } = report.config.metadata
   if (!validName(site) || !validName(environment))
     throw new Error('Playwright 报告缺少有效的站点名称或环境。')
   type Suite = JSONReport['suites'][number]
@@ -71,8 +89,7 @@ export async function exportReport(root: string) {
     }),
   )
   const startedAt = new Date(report.stats.startTime).toISOString()
-  const suffix = `${site}-${environment}`.replaceAll(' ', '-')
-  const id = `${startedAt.replaceAll(':', '-')}-${suffix.toLowerCase()}`
+  const id = reportId(startedAt, site, environment)
   const reportRun: PlaywrightRun = {
     id,
     stages: ['regression'],
@@ -85,7 +102,17 @@ export async function exportReport(root: string) {
     skipped: report.stats.skipped,
     errors: report.errors.length,
   }
-  // Validate every case before publishing any artifacts into the project.
+  const base = reportBaseUrl()
+  const nativeUrl = base
+    ? new URL(
+        encodeURIComponent(environment) +
+          '/' +
+          encodeURIComponent(id) +
+          '/index.html',
+        base,
+      )
+    : undefined
+  // Validate all referenced cases before writing either archive or Markdown.
   const titles = new Map<string, string>()
   for (const { key, test } of cases) {
     const result = test.results.at(-1)
@@ -96,18 +123,14 @@ export async function exportReport(root: string) {
       throw new Error('缺少用例标题：' + key)
     titles.set(key, title)
   }
-  const published = join(
-    projectRoot,
-    'docs/public/playwright-reports',
-    environment,
-  )
-  const target = join(published, id)
+  const archive = join(root, 'report-archive', environment)
+  const target = join(archive, id)
   if (existsSync(target)) {
     await access(join(target, 'run.json'))
-    console.log(`Playwright 报告已导出到 ${target}`)
+    await access(join(target, 'index.html'))
   } else {
-    await mkdir(published, { recursive: true })
-    const staging = await mkdtemp(join(published, '.playwright-export-'))
+    await mkdir(archive, { recursive: true })
+    const staging = await mkdtemp(join(archive, '.playwright-export-'))
     try {
       await cp(htmlReport, staging, { recursive: true })
       await writeFile(
@@ -118,8 +141,8 @@ export async function exportReport(root: string) {
     } finally {
       await rm(staging, { recursive: true, force: true })
     }
-    console.log(`已导出 Playwright 报告到 ${target}`)
   }
+  console.log(`原生报告已归档到 ${target}`)
 
   for (const { key, test, testId, testLocation } of cases) {
     const result = test.results.at(-1)
@@ -156,6 +179,7 @@ export async function exportReport(root: string) {
         caseKey: key,
         site,
         environment,
+        platform: platform === 'pc' || platform === 'mb' ? platform : undefined,
         executedAt: time,
         tool: 'Playwright',
         testLocation,
@@ -164,19 +188,15 @@ export async function exportReport(root: string) {
             ? 'Playwright 执行中断'
             : status === 'FAIL'
               ? result.status === 'timedOut'
-                ? '执行超时，请查看 Playwright 报告。'
-                : '测试未通过，请查看 Playwright 报告中的错误详情。'
+                ? '执行超时。'
+                : '测试未通过。'
               : undefined,
         status,
         attempts: test.results.length,
         duration: result.duration,
-        reportUrl:
-          '/playwright-reports/' +
-          environment +
-          '/' +
-          id +
-          '/index.html#?testId=' +
-          testId,
+        reportUrl: nativeUrl
+          ? nativeUrl.href + '#?testId=' + encodeURIComponent(testId)
+          : undefined,
       }),
     )
   }

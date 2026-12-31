@@ -19,7 +19,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  HUB_REPOSITORY: ${{ vars.CASERELAY_HUB_REPOSITORY || 'caserelay/hub' }}
+  DATA_REPOSITORY: ${{ vars.CASERELAY_DATA_REPOSITORY }}
+  CASERELAY_PROJECT: ../data
   TARGET: ${{ inputs.environment || 'production' }}
 
 jobs:
@@ -27,22 +28,34 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.CASERELAY_DAILY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      pages: read
     defaults:
       run:
         working-directory: regression
     outputs:
       exported: ${{ steps.collect.outputs.exported }}
+      native: ${{ steps.native.outputs.artifact-id }}
+      pages_config: ${{ steps.pages.outcome }}
+      pages_url: ${{ steps.pages.outputs.base_url }}
     steps:
       - uses: actions/checkout@v5
         with:
           path: regression
           persist-credentials: false
-      - uses: actions/checkout@v5
+      - name: Check team data repository setting
+        if: env.DATA_REPOSITORY == ''
+        run: |
+          echo "::error::Set CASERELAY_DATA_REPOSITORY to the team's owner/repository in Actions variables."
+          exit 1
+      - name: Check out team data
+        uses: actions/checkout@v5
         with:
-          repository: ${{ env.HUB_REPOSITORY }}
+          repository: ${{ env.DATA_REPOSITORY }}
           ref: main
-          path: hub
-          token: ${{ secrets.CASERELAY_HUB_READ_TOKEN || github.token }}
+          path: data
+          token: ${{ secrets.CASERELAY_DATA_READ_TOKEN || github.token }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -52,19 +65,28 @@ jobs:
           version: "12"
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
+      - name: Resolve the Regression Pages URL
+        id: pages
+        if: >-
+          ${{ github.ref == 'refs/heads/main' && vars.CASERELAY_PAGES != 'false' &&
+              vars.CASERELAY_REPORT_BASE_URL == '' }}
+        uses: actions/configure-pages@v5
+        continue-on-error: true
       - name: Run regression and export reports
         id: tests
-        run: pnpm test:regression --env "$TARGET"
-      - name: Collect only new reports and attachments
+        env:
+          CASERELAY_REPORT_BASE_URL: ${{ steps.pages.outputs.base_url || vars.CASERELAY_REPORT_BASE_URL }}
+        run: pnpm ci:regression --env "$TARGET"
+      - name: Collect new Markdown reports
         id: collect
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
-        working-directory: hub
+        working-directory: data
         run: |
           mkdir -p "$RUNNER_TEMP/export"
           git ls-files --others --exclude-standard -z -- \
-            "docs/reports/env/$TARGET/regression" "docs/public/playwright-reports/$TARGET" \
+            ":(glob)docs/reports/env/$TARGET/regression/**/*.md" \
             | xargs -0 -r cp --parents -t "$RUNNER_TEMP/export"
-          if [ -d "$RUNNER_TEMP/export/docs/public/playwright-reports/$TARGET" ]; then
+          if [ -d "$RUNNER_TEMP/export/docs/reports/env/$TARGET/regression" ]; then
             echo "exported=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@v4
@@ -74,32 +96,127 @@ jobs:
           path: ${{ runner.temp }}/export/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        id: native
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        with:
+          name: caserelay-native-reports
+          path: regression/report-archive/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
         if: failure() && steps.collect.outputs.exported != 'true'
         with:
           name: playwright-diagnostics
           path: |
             regression/playwright-report/
             regression/test-results/playwright-summary.json
+      - name: Check Pages setup after collecting test artifacts
+        if: ${{ !cancelled() && steps.pages.outcome == 'failure' }}
+        run: |
+          echo "::error::Choose GitHub Actions under Settings > Pages, or set CASERELAY_PAGES=false."
+          exit 1
 
-  publish:
+  pages:
     needs: test
     if: >-
-      ${{ !cancelled() && needs.test.outputs.exported == 'true' &&
-          github.ref == 'refs/heads/main' && vars.CASERELAY_PUBLISH == 'true' }}
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+          needs.test.outputs.pages_config == 'success' && needs.test.outputs.native != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      retained: ${{ steps.merge.outputs.retained }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: caserelay-native-reports
+          path: ${{ runner.temp }}/incoming
+      - name: Merge reports and update the gh-pages archive
+        id: merge
+        env:
+          CASERELAY_REPORT_RETENTION: ${{ vars.CASERELAY_REPORT_RETENTION }}
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/site"
+          branch=$(git ls-remote --heads origin refs/heads/gh-pages)
+          if [ -n "$branch" ]; then
+            git fetch --depth=1 origin refs/heads/gh-pages
+            git worktree add --detach "$site" FETCH_HEAD
+          else
+            git worktree add --detach --no-checkout "$site" HEAD
+            git -C "$site" switch --orphan gh-pages
+          fi
+          kept=$(node scripts/reports/pages.ts "$site" "$RUNNER_TEMP/incoming")
+          echo "retained=$kept" >> "$GITHUB_OUTPUT"
+          git -C "$site" add -Af -- .
+          if ! git -C "$site" diff --cached --quiet; then
+            git -C "$site" -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "reports: archive $TARGET regression run $GITHUB_RUN_ID"
+            git -C "$site" push origin HEAD:refs/heads/gh-pages
+          fi
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/site
+      - uses: actions/deploy-pages@v4
+        id: deployment
+
+  publish:
+    needs: [test, pages]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && vars.CASERELAY_PUBLISH == 'true' &&
+          (needs.pages.result == 'success' ||
+           (needs.test.outputs.pages_config == 'skipped' && needs.test.outputs.exported == 'true')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        if: needs.pages.result == 'success'
         with:
-          repository: ${{ env.HUB_REPOSITORY }}
+          path: regression
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        if: needs.pages.result == 'success'
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v5
+        if: needs.pages.result == 'success'
+        with:
+          version: "12"
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        if: needs.pages.result == 'success'
+        working-directory: regression
+      - name: Check out the latest team data for publishing
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.DATA_REPOSITORY }}
           ref: main
-          token: ${{ secrets.CASERELAY_HUB_TOKEN }}
+          path: data
+          token: ${{ secrets.CASERELAY_DATA_TOKEN }}
       - uses: actions/download-artifact@v4
+        if: needs.test.outputs.exported == 'true'
         with:
           name: caserelay-reports
-      - name: Publish new reports to Hub
+          path: data
+      - name: Remove expired Regression Pages links from the data repository
+        if: needs.pages.result == 'success'
+        working-directory: regression
+        env:
+          CASERELAY_PAGES_URL: ${{ needs.test.outputs.pages_url }}
+          CASERELAY_RETAINED: ${{ needs.pages.outputs.retained }}
+        run: node scripts/reports/links.ts "$CASERELAY_PROJECT"
+      - name: Publish Markdown reports to the data repository
+        working-directory: data
         run: |
-          git ls-files --others --exclude-standard -z -- \
-            "docs/reports/env/$TARGET/regression" "docs/public/playwright-reports/$TARGET" \
+          git ls-files --modified --others --exclude-standard -z -- \
+            ':(glob)docs/reports/env/*/regression/**/*.md' \
             | git update-index --add -z --stdin
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'

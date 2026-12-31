@@ -1,4 +1,3 @@
-import { projectRoot } from '#@@/config/project.ts'
 import { statSync } from 'node:fs'
 import { execa } from 'execa'
 import minimist from 'minimist'
@@ -8,22 +7,11 @@ function reportVersion(path: string) {
 }
 
 async function run() {
-  const argv = process.argv.slice(2)
-  const {
-    'build-docs': buildDocs,
-    env,
-    list,
-    help,
-  } = minimist(argv, {
-    boolean: ['build-docs', 'list', 'help'],
+  const args = process.argv.slice(2)
+  const { list, help } = minimist(args, {
+    boolean: ['list', 'help'],
     alias: { help: 'h' },
-    string: 'env',
   })
-  if (env !== undefined && (typeof env !== 'string' || !env))
-    throw new Error('请用 --env 指定一个环境')
-
-  // 仅移除构建开关，保留 Playwright 参数的顺序和重复值。
-  const args = argv.filter((arg) => !/^--(?:no-)?build-docs(?:=|$)/.test(arg))
   const files = [
     'test-results/playwright-summary.json',
     'playwright-report/index.html',
@@ -53,19 +41,6 @@ async function run() {
     reject: false,
   })
   process.exitCode ||= report.exitCode ?? 1
-  if (!buildDocs || report.exitCode !== 0) return
-
-  // 断言失败也要构建本轮报告，同时保留回归的失败状态。
-  const build = await execa(
-    'pnpm',
-    ['docs:build', ...(env ? ['--env', env] : [])],
-    {
-      cwd: projectRoot,
-      stdio: 'inherit',
-      reject: false,
-    },
-  )
-  process.exitCode ||= build.exitCode ?? 1
 }
 
 await run()

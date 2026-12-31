@@ -40,5 +40,5 @@ export default defineConfig({
     trace: httpCredentials ? 'off' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  metadata: { site, environment },
+  metadata: { site, environment, platform: 'pc' },
 })
