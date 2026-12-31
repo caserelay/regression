@@ -1,3 +1,4 @@
+import { readReportFields } from '#@@/scripts/reports/report-fields.ts'
 import { markdown, readFrontmatter } from '#@@/scripts/frontmatter.ts'
 import {
   access,
@@ -112,17 +113,67 @@ export async function exportReport(root: string) {
         base,
       )
     : undefined
-  // Validate all referenced cases before writing either archive or Markdown.
-  const titles = new Map<string, string>()
-  for (const { key, test } of cases) {
+  // Validate every case and its report before writing either archive or Markdown.
+  const details = []
+  for (const { key, test, testId, testLocation } of cases) {
     const result = test.results.at(-1)
     if (!result || result.status === 'skipped') continue
+    const status =
+      test.status === 'flaky'
+        ? 'FLAKY'
+        : result.status === 'passed'
+          ? 'PASS'
+          : result.status === 'interrupted'
+            ? 'BLOCKED'
+            : 'FAIL'
+    const folder = join(
+      projectRoot,
+      'docs/reports/env',
+      environment,
+      dirname(key),
+    )
+    const caseId = key.split('/').at(-1)!
     const file = join(projectRoot, 'docs/cases', key + '.md')
     const { title } = readFrontmatter(await readFile(file, 'utf8'))
     if (typeof title !== 'string' || !title.trim())
       throw new Error('缺少用例标题：' + key)
-    titles.set(key, title)
+    const time = new Date(result.startTime).toISOString()
+    const filename =
+      caseId +
+      '_' +
+      time.slice(0, 10) +
+      '_' +
+      time.slice(11, 23).replaceAll(':', '').replace('.', '_') +
+      '.md'
+    const fields = {
+      source: 'script',
+      title,
+      caseKey: key,
+      site,
+      environment,
+      platform: platform === 'pc' || platform === 'mb' ? platform : undefined,
+      executedAt: time,
+      tool: 'Playwright',
+      testLocation,
+      failureReason:
+        status === 'BLOCKED'
+          ? 'Playwright 执行中断'
+          : status === 'FAIL'
+            ? result.status === 'timedOut'
+              ? '执行超时。'
+              : '测试未通过。'
+            : undefined,
+      status,
+      attempts: test.results.length,
+      duration: result.duration,
+      reportUrl: nativeUrl
+        ? nativeUrl.href + '#?testId=' + encodeURIComponent(testId)
+        : undefined,
+    }
+    readReportFields(fields, key.slice(0, key.lastIndexOf('/') + 1) + filename)
+    details.push({ folder, filename, content: markdown(fields) })
   }
+
   const archive = join(root, 'report-archive', environment)
   const target = join(archive, id)
   if (existsSync(target)) {
@@ -144,61 +195,9 @@ export async function exportReport(root: string) {
   }
   console.log(`原生报告已归档到 ${target}`)
 
-  for (const { key, test, testId, testLocation } of cases) {
-    const result = test.results.at(-1)
-    if (!result || result.status === 'skipped') continue
-    const status =
-      test.status === 'flaky'
-        ? 'FLAKY'
-        : result.status === 'passed'
-          ? 'PASS'
-          : result.status === 'interrupted'
-            ? 'BLOCKED'
-            : 'FAIL'
-    const folder = join(
-      projectRoot,
-      'docs/reports/env',
-      environment,
-      dirname(key),
-    )
-    const caseId = key.split('/').at(-1)!
-    const title = titles.get(key)!
-    const time = new Date(result.startTime).toISOString()
-    const filename =
-      caseId +
-      '_' +
-      time.slice(0, 10) +
-      '_' +
-      time.slice(11, 23).replaceAll(':', '').replace('.', '_') +
-      '.md'
+  for (const { folder, filename, content } of details) {
     await mkdir(folder, { recursive: true })
-    await writeFile(
-      join(folder, filename),
-      markdown({
-        title,
-        caseKey: key,
-        site,
-        environment,
-        platform: platform === 'pc' || platform === 'mb' ? platform : undefined,
-        executedAt: time,
-        tool: 'Playwright',
-        testLocation,
-        failureReason:
-          status === 'BLOCKED'
-            ? 'Playwright 执行中断'
-            : status === 'FAIL'
-              ? result.status === 'timedOut'
-                ? '执行超时。'
-                : '测试未通过。'
-              : undefined,
-        status,
-        attempts: test.results.length,
-        duration: result.duration,
-        reportUrl: nativeUrl
-          ? nativeUrl.href + '#?testId=' + encodeURIComponent(testId)
-          : undefined,
-      }),
-    )
+    await writeFile(join(folder, filename), content)
   }
 }
 

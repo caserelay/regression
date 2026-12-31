@@ -1,6 +1,6 @@
 # CaseRelay Regression
 
-English · [简体中文](README.zh.md)
+English · [Simplified Chinese](README.zh.md)
 
 Run [TodoMVC](https://demo.playwright.dev/todomvc/#/) tests with Playwright using the same data repository as the CaseRelay plugin. Regression reads environment settings and case titles, writes Markdown results back to the data repository and keeps native reports in Regression. The team can build [CaseRelay Hub](https://github.com/caserelay/hub) separately from that data.
 
@@ -50,6 +50,12 @@ Both `ci:regression` and `test:regression` run tests and export reports. The dat
 - The data repository supplies `config/env/default.json` and `config/env/<environment>.json`. Use `site` and `baseURL` to identify the target.
 - Maintain [tests/e2e/](tests/e2e/) independently of Markdown. Each test has a `caseKey` annotation such as `regression/tasks/remove/CASE-0031`. The exporter reads its title from `docs/cases/<caseKey>.md`.
 - Each completed test writes a Markdown result under `docs/reports/env/<environment>/regression/` in the data repository. Skipped tests have no detail file.
+
+### Report fields
+
+The exporter follows the [shared report format](https://github.com/caserelay/hub/blob/main/docs/guide/report-format.md). Each detail uses `source: script` and `tool: Playwright`. The script fields are `testLocation` (file and line) and `attempts` (including the initial run). The shared `duration` is the final attempt's time in milliseconds. A success after retries is `FLAKY`. The optional `reportUrl` opens the original test. Plugin batch IDs, retest links, and rule snapshots are omitted.
+
+Keep [the local validator](./scripts/reports/report-fields.ts) in sync with [Hub's canonical copy](https://github.com/caserelay/hub/blob/main/.vitepress/shared/report-fields.ts). Exporting reports requires only the data repository.
 
 ## Native reports
 

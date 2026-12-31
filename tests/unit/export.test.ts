@@ -86,6 +86,20 @@ test('按用例路径导出 Markdown，独立归档原生报告并按配置生�
   assert.equal(existsSync(archive), false)
   assert.equal(existsSync(join(dataRoot, 'docs/reports')), false)
   delete process.env.CASERELAY_REPORT_BASE_URL
+  const result = spec.tests[0].results[0]
+  result.duration = -1
+  writeFileSync(
+    join(results, 'playwright-summary.json'),
+    JSON.stringify(summary),
+  )
+  await assert.rejects(exportReport(runner), /duration/)
+  assert.equal(existsSync(archive), false)
+  assert.equal(existsSync(join(dataRoot, 'docs/reports')), false)
+  result.duration = 300
+  writeFileSync(
+    join(results, 'playwright-summary.json'),
+    JSON.stringify(summary),
+  )
   await exportReport(runner)
   const folderMD = join(
     dataRoot,
@@ -95,6 +109,12 @@ test('按用例路径导出 Markdown，独立归档原生报告并按配置生�
   const fields = readFrontmatter(
     readFileSync(join(folderMD, readdirSync(folderMD)[0]), 'utf8'),
   )
+  assert.equal(fields.source, 'script')
+  assert.equal(fields.testLocation, 'tasks.spec.ts:10')
+  assert.equal(fields.attempts, 1)
+  assert.equal(fields.duration, 300)
+  assert.equal(fields.batchId, undefined)
+  assert.equal(fields.reportId, undefined)
   assert.equal(fields.caseKey, key)
   assert.equal(fields.title, '测试删除')
   assert.equal(fields.status, 'FAIL')

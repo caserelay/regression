@@ -51,6 +51,12 @@ pnpm ci:regression:dev --grep CASE-0031
 - 开发人员在 [tests/e2e/](tests/e2e/) 独立维护脚本。每条测试用 `caseKey` 注解关联用例，例如 `regression/tasks/remove/CASE-0031`。导出时从 `docs/cases/<caseKey>.md` 读取标题。
 - 每条已执行的用例在数据仓库的 `docs/reports/env/<环境>/regression/` 下生成一份 Markdown 明细。跳过的用例不生成明细。
 
+### 报告字段
+
+导出器遵循[统一报告格式](https://github.com/caserelay/hub/blob/main/docs/guide/report-format.md)。每份明细写入 `source: script` 和 `tool: Playwright`。脚本扩展字段 `testLocation` 记录文件和行号，`attempts` 统计包括首次执行在内的总次数。公共字段 `duration` 记录最后一次执行的毫秒数，重试后通过记为 `FLAKY`。可选的 `reportUrl` 指向原始测试。导出时省略插件的批次编号、复测关联和规则快照。
+
+[本地校验器](./scripts/reports/report-fields.ts)与 [Hub 的字段定义](https://github.com/caserelay/hub/blob/main/.vitepress/shared/report-fields.ts)保持同步。导出报告只需接入数据仓库。
+
 ## 原始报告
 
 每次导出时，Regression 将原生 HTML、附件和 `run.json` 保存到本仓库的 `report-archive/<环境>/<运行编号>/`。该目录由 Git 忽略。重复导出同一次运行会复用归档并更新对应的 Markdown 文件。默认保留失败 Trace，使用 HTTP Basic 认证时关闭 Trace。

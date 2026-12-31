@@ -124,6 +124,8 @@ test('同步数据仓库时只移除本站过期的 Playwright 链接，保留 M
   const url = (id: string) => base + '/ft/' + id + '/index.html#?testId=test-1'
   const examples = [
     { reportUrl: url(old) },
+    { reportUrl: url(old), source: 'script' },
+    { reportUrl: url(old), source: 'plugin' },
     { reportUrl: url(current) },
     { reportUrl: url(old).replace('example.org', 'other.example.org') },
     { reportUrl: url(old), tool: 'Other' },
@@ -135,6 +137,10 @@ test('同步数据仓库时只移除本站过期的 Playwright 链接，保留 M
   )
   reports.forEach((source, i) => writeFileSync(file(i), source))
   pruneLinks(root, base, retained)
+  reports[1] = markdown({ ...fields, source: 'script' }, body).replaceAll(
+    '\n',
+    '\r\n',
+  )
   reports[0] = markdown(fields, body).replaceAll('\n', '\r\n')
   reports.forEach((source, i) =>
     assert.equal(readFileSync(file(i), 'utf8'), source),

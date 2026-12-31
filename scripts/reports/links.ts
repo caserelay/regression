@@ -33,8 +33,15 @@ export function pruneLinks(
       const file = join(entry.parentPath, entry.name)
       const source = readFileSync(file, 'utf8')
       if (!source.includes(prefix)) continue
-      const { tool, site, environment, reportUrl } = readFrontmatter(source)
+      const {
+        source: origin,
+        tool,
+        site,
+        environment,
+        reportUrl,
+      } = readFrontmatter(source)
       if (
+        (origin !== undefined && origin !== 'script') ||
         tool !== 'Playwright' ||
         environment !== env.name ||
         typeof site !== 'string' ||
